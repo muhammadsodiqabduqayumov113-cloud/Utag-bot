@@ -2,6 +2,12 @@ import asyncio
 import json
 import os
 import random
+
+try:
+    asyncio.get_running_loop()
+except RuntimeError:
+    asyncio.set_event_loop(asyncio.new_event_loop())
+
 from aiohttp import web
 from aiogram import Bot, Dispatcher, types, F
 from aiogram.filters import CommandStart
@@ -14,7 +20,7 @@ from pyrogram.errors import SessionPasswordNeeded, PhoneCodeInvalid, PasswordHas
 API_ID = 32256606
 API_HASH = "265db9db83077fdba5de6fc31222ee8b"
 BOT_TOKEN = "9181849125:AAGF8rj4QF419Z0myW7NwS_lCUxyx2M00DM"
-OWNERS = [8226399969, 8651298271]  # Botning ikkala asosiy egasi
+OWNERS = [8226399969, 8651298271]
 DB_FILE = "utag_db.json"
 
 bot = Bot(token=BOT_TOKEN)
@@ -97,186 +103,6 @@ def admin_inline_kb(uid: int):
     if is_owner(uid):
         rows.append([InlineKeyboardButton(text="👤 Admin qo'shish", callback_data="adm_add_adm"), InlineKeyboardButton(text="🗑 Admin o'chirish", callback_data="adm_del_adm")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
-
-def attach_userbot_handlers(client: Client, owner_id: int):
-    @client.on_message(filters.me & filters.text & filters.group)
-    async def on_group_cmd(c: Client, m):
-        text, chat_id, key = m.text.strip(), m.chat.id, (owner_id, m.chat.id)
-        if text == ".su" or text.startswith(".su "):
-            tag_tasks[key] = False
-            await m.edit("🛑 **Chaqirish to'xtatildi!**")
-            await asyncio.sleep(1.5)
-            try:
-                await m.delete()
-            except Exception:
-                pass
-            return
-
-        is_u = (text == ".u" or text.startswith(".u "))
-        is_r = (text == ".r" or text.startswith(".r "))
-        if is_u or is_r:
-            approved = load_db().get("approved_words", [])
-            custom_msg = ""
-            if is_r:
-                if not approved:
-                    await m.edit("⚠️ Tasdiqlangan so'zlar yo'q!")
-                    await asyncio.sleep(2)
-                    try:
-                        await m.delete()
-                    except Exception:
-                        pass
-                    return
-                parts = text.split(maxsplit=1)
-                if len(parts) > 1:
-                    typed = parts[1].strip()
-                    if typed in approved:
-                        custom_msg = typed
-                    else:
-                        await m.edit("⚠️ Bu so'z tasdiqlanmagan! Botda **✍️ So'z taklif qilish** orqali yuboring.")
-                        await asyncio.sleep(3)
-                        try:
-                            await m.delete()
-                        except Exception:
-                            pass
-                        return
-                else:
-                    custom_msg = random.choice(approved)
-
-            try:
-                await m.delete()
-            except Exception:
-                pass
-
-            tag_tasks[key] = True
-            members = []
-            try:
-                async for member in c.get_chat_members(chat_id):
-                    u = member.user
-                    if u and not u.is_bot and not u.is_deleted:
-                        members.append(u)
-            except Exception as e:
-                await c.send_message(chat_id, f"❌ Xatolik: {e}")
-                return
-
-            for u in members:
-                if not tag_tasks.get(key):
-                    break
-                # Username bo'lsa @username orqali, bo'lmasa niki orqali chaqirish
-                if u.username:
-                    mention = f"@{u.username}"
-                else:
-                    name = u.first_name or "Foydalanuvchi"
-                    mention = f"[{name}](tg://user?id={u.id})"
-
-                msg_text = f"{mention} — {custom_msg}" if is_r else mention
-                try:
-                    await c.send_message(chat_id, msg_text)
-                except FloodWait as fw:
-                    await asyncio.sleep(fw.value)
-                except Exception:
-                    pass
-                await asyncio.sleep(0.5)
-            tag_tasks[key] = False
-
-async def start_userbot(user_id: int, session_str: str):
-    if user_id in active_clients:
-        try:
-            await active_clients[user_id].stop()
-        except Exception:
-            pass
-    client = Client(name=f"user_{user_id}", api_id=API_ID, api_hash=API_HASH, session_string=session_str, in_memory=True)
-    attach_userbot_handlers(client, user_id)
-    await client.start()
-    active_clients[user_id] = client
-
-@dp.message(CommandStart())
-async def cmd_start(m: types.Message, state: FSMContext):
-    await state.clear()
-    uid = m.from_user.id
-    db = load_db()
-    if uid not in db["users"]:
-        db["users"].append(uid)
-        save_db(db)
-    if not await check_sub(uid):
-        await m.answer("❗️ Botdan foydalanish uchun quyidagi kanallarga obuna bo'ling:", reply_markup=sub_kb())
-        return
-    status = "✅ Ulangan" if uid in active_clients or str(uid) in db["sessions"] else "❌ Ulanmagan"
-    await m.answer(f"👋 **UTag botiga xush kelibsiz!**\n\n📡 Akkaunt holati: **{status}**", parse_mode="Markdown", reply_markup=main_kb(uid))
-
-@dp.callback_query(F.data == "check_sub")
-async def cb_check_sub(call: types.CallbackQuery):
-    uid = call.from_user.id
-    if await check_sub(uid):
-        await call.message.delete()
-        await call.message.answer("✅ Obuna tasdiqlandi!", reply_markup=main_kb(uid))
-    else:
-        await call.answer("❌ Hali obuna bo'lmadingiz!", show_alert=True)
-
-# ================= AKKAUNTLARIM PAPKASI =================
-@dp.message(F.text == "📱 Akkauntlarim")
-async def btn_my_accounts(m: types.Message, state: FSMContext):
-    await state.clear()
-    uid = m.from_user.id
-    if not await check_sub(uid):
-        await m.answer("❗️ Avval kanallarga obuna bo'ling:", reply_markup=sub_kb())
-        return
-
-    db = load_db()
-    is_connected = uid in active_clients or str(uid) in db["sessions"]
-    acc_info = "❌ Ulanmagan"
-
-    if uid in active_clients:
-        try:
-            me = await active_clients[uid].get_me()
-            uname = f"@{me.username}" if me.username else "username yo'q"
-            phone = f"+{me.phone_number}" if me.phone_number else ""
-            acc_info = f"✅ **{me.first_name}** ({uname}) `{phone}`"
-        except Exception:
-            acc_info = "✅ Ulangan (faol)"
-    elif str(uid) in db["sessions"]:
-        acc_info = "⏳ Bazada saqlangan"
-
-    rows = []
-    if is_connected:
-        rows.append([InlineKeyboardButton(text="🔄 Akkauntni almashtirish", callback_data="acc_connect")])
-        rows.append([InlineKeyboardButton(text="🔌 Akkauntni uzish", callback_data="acc_disconnect")])
-    else:
-        rows.append([InlineKeyboardButton(text="➕ Akkaunt ulash", callback_data="acc_connect")])
-
-    await m.answer(
-        f"📱 **Akkauntlarim bo'limi**\n\n"
-        f"👤 Joriy akkaunt: {acc_info}\n\n"
-        f"Quyidagi tugmalar orqali akkauntingizni ulashingiz yoki uzishingiz mumkin:",
-        parse_mode="Markdown",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows)
-    )
-
-@dp.callback_query(F.data == "acc_connect")
-async def cb_acc_connect(call: types.CallbackQuery, state: FSMContext):
-    if not await check_sub(call.from_user.id):
-        await call.answer("Avval kanallarga obuna bo'ling!", show_alert=True)
-        return
-    await state.set_state(BotState.waiting_phone)
-    await call.message.answer("📞 Telefon raqamingizni yuboring (masalan: `901234567`):", parse_mode="Markdown")
-    await call.answer()
-
-@dp.callback_query(F.data == "acc_disconnect")
-async def cb_acc_disconnect(call: types.CallbackQuery):
-    uid = call.from_user.id
-    db = load_db()
-    if str(uid) in db["sessions"]:
-        db["sessions"].pop(str(uid), None)
-        save_db(db)
-    if uid in active_clients:
-        try:
-            await active_clients[uid].stop()
-        except Exception:
-            pass
-        active_clients.pop(uid, None)
-    await call.message.edit_text("🔌 **Akkauntingiz muvaffaqiyatli uzildi!**\n\nYana ulash uchun **📱 Akkauntlarim** tugmasini bosing.", parse_mode="Markdown")
-    await call.answer()
-
-# ================= SO'Z TAKLIF QILISH VA TASDIQLASH =================
 @dp.message(F.text == "✍️ So'z taklif qilish")
 async def btn_suggest_word(m: types.Message, state: FSMContext):
     uid = m.from_user.id
@@ -359,7 +185,6 @@ async def btn_list_words(m: types.Message):
     txt = "📋 **Tasdiqlangan so'zlar (.r uchun):**\n\n" + ("\n".join([f"{i+1}. `{w}`" for i, w in enumerate(words)]) if words else "Yo'q")
     await m.answer(txt, parse_mode="Markdown")
 
-# ================= ADMIN PANEL =================
 @dp.message(F.text == "⚙️ Admin Panel")
 async def btn_admin_panel(m: types.Message, state: FSMContext):
     if is_admin(m.from_user.id):
@@ -488,4 +313,137 @@ async def process_add_adm(m: types.Message, state: FSMContext):
         db = load_db()
         if nid not in db["admins"] and not is_owner(nid):
             db["admins"].append(nid)
-            save
+            save_db(db)
+        await state.clear()
+        await m.answer(f"✅ `{nid}` admin qilindi!", parse_mode="Markdown")
+
+@dp.callback_query(F.data == "adm_del_adm")
+async def cb_del_adm(call: types.CallbackQuery):
+    if not is_owner(call.from_user.id):
+        return
+    adms = load_db()["admins"]
+    if not adms:
+        await call.answer("Adminlar yo'q!", show_alert=True)
+        return
+    rows = [[InlineKeyboardButton(text=f"❌ {a}", callback_data=f"rmadm_{a}")] for a in adms]
+    await call.message.answer("🗑 O'chirish:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+
+@dp.callback_query(F.data.startswith("rmadm_"))
+async def cb_rm_adm(call: types.CallbackQuery):
+    if is_owner(call.from_user.id):
+        aid = int(call.data.split("_")[1])
+        db = load_db()
+        if aid in db["admins"]:
+            db["admins"].remove(aid)
+            save_db(db)
+        await call.message.edit_text(f"🗑 `{aid}` o'chirildi!", parse_mode="Markdown")
+
+@dp.message(F.text == "ℹ️ Qo'llanma")
+async def cmd_help(m: types.Message):
+    await m.answer(
+        "📖 **Qo'llanma:**\n\n"
+        "• `.u` — oddiy chaqiruv (`@username` orqali, bo'lmasa niki bilan)\n"
+        "• `.r` — tasdiqlangan so'zlar bilan chaqiruv\n"
+        "• `.su` — to'xtatish\n"
+        "• **📱 Akkauntlarim** — akkauntni ulash yoki uzish\n"
+        "• **✍️ So'z taklif qilish** — `.r` uchun yangi so'zni adminga yuborish",
+        parse_mode="Markdown"
+    )
+
+@dp.message(BotState.waiting_phone)
+async def process_phone(m: types.Message, state: FSMContext):
+    digits = "".join(ch for ch in m.text if ch.isdigit())
+    if len(digits) == 9:
+        digits = "998" + digits
+    phone, uid = "+" + digits, m.from_user.id
+    wait_msg = await m.answer(f"⏳ {phone} raqamiga kod yuborilmoqda...")
+    try:
+        client = Client(name=f"temp_{uid}", api_id=API_ID, api_hash=API_HASH, in_memory=True)
+        await client.connect()
+        sent = await client.send_code(phone)
+        temp_auth[uid] = {"client": client, "phone": phone, "hash": sent.phone_code_hash}
+        await state.set_state(BotState.waiting_code)
+        await wait_msg.edit_text("📩 Kelgan 5 xonali kodni **orasiga bo'sh joy qo'yib** yuboring (masalan: `1 2 3 4 5`):", parse_mode="Markdown")
+    except Exception as e:
+        await wait_msg.edit_text(f"❌ Xatolik:\n{e}")
+        await state.clear()
+
+@dp.message(BotState.waiting_code)
+async def process_code(m: types.Message, state: FSMContext):
+    uid, data = m.from_user.id, temp_auth.get(m.from_user.id)
+    if not data:
+        await state.clear()
+        return
+    code = "".join(ch for ch in m.text if ch.isdigit())
+    client: Client = data["client"]
+    try:
+        await client.sign_in(data["phone"], data["hash"], code)
+        s_str = await client.export_session_string()
+        await client.disconnect()
+        db = load_db()
+        db["sessions"][str(uid)] = s_str
+        save_db(db)
+        await start_userbot(uid, s_str)
+        temp_auth.pop(uid, None)
+        await state.clear()
+        await m.answer("✅ **Akkauntingiz ulandi!**", parse_mode="Markdown", reply_markup=main_kb(uid))
+    except SessionPasswordNeeded:
+        await state.set_state(BotState.waiting_2fa)
+        await m.answer("🔐 2FA parolingizni yuboring:")
+    except PhoneCodeInvalid:
+        await m.answer("❌ Kod noto'g'ri! Qaytadan yuboring:")
+    except Exception as e:
+        await m.answer(f"❌ Xatolik:\n{e}")
+        await state.clear()
+
+@dp.message(BotState.waiting_2fa)
+async def process_2fa(m: types.Message, state: FSMContext):
+    uid, data = m.from_user.id, temp_auth.get(m.from_user.id)
+    if not data:
+        await state.clear()
+        return
+    client: Client = data["client"]
+    try:
+        await client.check_password(m.text.strip())
+        s_str = await client.export_session_string()
+        await client.disconnect()
+        db = load_db()
+        db["sessions"][str(uid)] = s_str
+        save_db(db)
+        await start_userbot(uid, s_str)
+        temp_auth.pop(uid, None)
+        await state.clear()
+        await m.answer("✅ **Akkauntingiz ulandi!**", parse_mode="Markdown", reply_markup=main_kb(uid))
+    except PasswordHashInvalid:
+        await m.answer("❌ 2FA parol noto'g'ri! Qaytadan yuboring:")
+    except Exception as e:
+        await m.answer(f"❌ Xatolik:\n{e}")
+        await state.clear()
+
+async def handle_ping(request):
+    return web.Response(text="UTag Bot is running!")
+
+async def start_web_server():
+    app = web.Application()
+    app.router.add_get("/", handle_ping)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    port = int(os.environ.get("PORT", 10000))
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
+
+async def main():
+    await start_web_server()
+    db = load_db()
+    for uid_str, s_str in db.get("sessions", {}).items():
+        try:
+            await start_userbot(int(uid_str), s_str)
+        except Exception as e:
+            print(f"Session start error {uid_str}: {e}")
+    await bot.delete_webhook(drop_pending_updates=True)
+    await dp.start_polling(bot)
+
+if __name__ == "__main__":
+    loop = asyncio.get_event_loop()
+    loop.run_until_complete(main())
+    
