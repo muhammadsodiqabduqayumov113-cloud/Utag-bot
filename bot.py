@@ -500,4 +500,3 @@ async def btn_connect(m: types.Message, state: FSMContext):
     await m.answer("📞 Telefon raqamingizni yuboring (masalan: `901234567` yoki `+998901234567`):", parse_mode="Markdown")
 
 @dp.message(BotSt
-    
