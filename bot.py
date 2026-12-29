@@ -11,7 +11,7 @@ from aiogram.filters import CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton
-from pyrogram import Client, filters, enums
+from pyrogram import Client, filters
 from pyrogram.errors import SessionPasswordNeeded, PhoneCodeInvalid, PasswordHashInvalid, FloodWait
 
 API_ID = 32256606
@@ -30,7 +30,6 @@ class BotState(StatesGroup):
     waiting_phone = State()
     waiting_code = State()
     waiting_2fa = State()
-    waiting_search = State()
     waiting_broadcast = State()
     waiting_add_ch = State()
     waiting_add_adm = State()
@@ -98,10 +97,10 @@ def main_kb(uid: int):
     kb = [
         [KeyboardButton(text="📱 Akkaunt ulash"), KeyboardButton(text="🔌 Akkauntni uzish")],
         [KeyboardButton(text="✍️ So'z taklif qilish"), KeyboardButton(text="📋 Tasdiqlangan so'zlar")],
-        [KeyboardButton(text="🔍 Guruh qidirish"), KeyboardButton(text="ℹ️ Qo'llanma")]
+        [KeyboardButton(text="ℹ️ Qo'llanma")]
     ]
     if is_admin(uid):
-        kb.append([KeyboardButton(text="⚙️ Admin Panel")])
+        kb[-1].append(KeyboardButton(text="⚙️ Admin Panel"))
     return ReplyKeyboardMarkup(keyboard=kb, resize_keyboard=True)
 
 def admin_inline_kb(uid: int):
@@ -223,7 +222,7 @@ async def cmd_start(m: types.Message, state: FSMContext):
         await m.answer("❗️ Botdan foydalanish uchun quyidagi kanallarga obuna bo'ling:", reply_markup=sub_kb())
         return
     status = "✅ Ulangan" if str(uid) in db["sessions"] else "❌ Ulanmagan"
-    await m.answer(f"👋 **UTag va Guruh Qidirish botiga xush kelibsiz!**\n\n📡 Akkaunt holati: **{status}**", parse_mode="Markdown", reply_markup=main_kb(uid))
+    await m.answer(f"👋 **UTag botiga xush kelibsiz!**\n\n📡 Akkaunt holati: **{status}**", parse_mode="Markdown", reply_markup=main_kb(uid))
 
 @dp.callback_query(F.data == "check_sub")
 async def cb_check_sub(call: types.CallbackQuery):
@@ -267,8 +266,7 @@ async def process_suggest_word(m: types.Message, state: FSMContext):
         InlineKeyboardButton(text="✅ Tasdiqlash", callback_data=f"appw_{req_id}"),
         InlineKeyboardButton(text="❌ Rad etish", callback_data=f"rejw_{req_id}")
     ]])
-    admins_to_notify = set([MAIN_ADMIN] + db["admins"])
-    for adm in admins_to_notify:
+    for adm in set([MAIN_ADMIN] + db["admins"]):
         try:
             await bot.send_message(
                 adm,
@@ -499,4 +497,6 @@ async def btn_connect(m: types.Message, state: FSMContext):
     await state.set_state(BotState.waiting_phone)
     await m.answer("📞 Telefon raqamingizni yuboring (masalan: `901234567` yoki `+998901234567`):", parse_mode="Markdown")
 
-@dp.message(BotSt
+@dp.message(BotState.waiting_phone)
+async def process_phone(m: types.Message, state: FSMContext):
+    digits = "".join(ch for ch in m.text if ch.isdigi
