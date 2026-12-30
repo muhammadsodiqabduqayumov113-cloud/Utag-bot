@@ -93,9 +93,21 @@ def main_kb(uid: int):
     if is_admin(uid):
         kb[-1].append(KeyboardButton(text="⚙️ Admin Panel"))
     return ReplyKeyboardMarkup(keyboard=kb, resize_keyboard=True)
-    def attach_userbot_handlers(client: Client, owner_id: int):
+
+def admin_inline_kb(uid: int):
+    rows = [
+        [InlineKeyboardButton(text="📊 Statistika", callback_data="adm_stats"), InlineKeyboardButton(text="✉️ Xabar yuborish", callback_data="adm_cast")],
+        [InlineKeyboardButton(text="➕ So'z qo'shish", callback_data="adm_add_word"), InlineKeyboardButton(text="🗑 So'z o'chirish", callback_data="adm_del_word")],
+        [InlineKeyboardButton(text="📢 Kanal qo'shish", callback_data="adm_add_ch"), InlineKeyboardButton(text="❌ Kanal o'chirish", callback_data="adm_del_ch")]
+    ]
+    if is_owner(uid):
+        rows.append([InlineKeyboardButton(text="👤 Admin qo'shish", callback_data="adm_add_adm"), InlineKeyboardButton(text="🗑 Admin o'chirish", callback_data="adm_del_adm")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+def attach_userbot_handlers(client: Client, owner_id: int):
     @client.on_message(filters.me & filters.text & filters.group)
     async def on_group_cmd(c: Client, m):
+
         text, chat_id, key = m.text.strip(), m.chat.id, (owner_id, m.chat.id)
         if text == ".su" or text.startswith(".su "):
             tag_tasks[key] = False
