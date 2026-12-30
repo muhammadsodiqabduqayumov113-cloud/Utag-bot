@@ -168,15 +168,16 @@ def attach_userbot_handlers(client: Client, owner_id: int):
             for u in members:
                 if not tag_tasks.get(key):
                     break
-                if u.username:
-                    mention = f"@{u.username}"
-                else:
-                    name = u.first_name or "Foydalanuvchi"
-                    mention = f"[{name}](tg://user?id={u.id})"
+                            if u.username:
+                mention = f"@{u.username}"
+            else:
+                name = html.escape(u.first_name or "User")
+                mention = f'<a href="tg://user?id={u.id}">{name}</a>'
 
-                msg_text = f"{mention} — {custom_msg}" if is_r else mention
-                try:
-                    await c.send_message(chat_id, msg_text)
+msg_text = f"{mention} – {custom_msg}"
+try:
+    await c.send_message(chat_id, msg_text, parse_mode=enums.ParseMode.HTML)
+    
                 except FloodWait as fw:
                     await asyncio.sleep(fw.value)
                 except Exception:
@@ -306,7 +307,8 @@ async def btn_suggest_word(m: types.Message, state: FSMContext):
 async def process_suggest_word(m: types.Message, state: FSMContext):
     if not m.text:
         return
-    word, uid = m.text.strip(), m.from_user.id
+    word, uid = m.html_text.strip(), m.from_user.id
+
     await state.clear()
     db = load_db()
     if is_admin(uid):
