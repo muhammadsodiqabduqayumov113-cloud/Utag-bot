@@ -434,16 +434,22 @@ async def start_web_server():
 
 async def main():
     await start_web_server()
+    print("WEB_SERVER_OK", flush=True)
     db = load_db()
     for uid_str, s_str in db.get("sessions", {}).items():
         try:
             await start_userbot(int(uid_str), s_str)
+            print(f"USERBOT_OK_{uid_str}", flush=True)
         except Exception as e:
-            print(f"Session start error {uid_str}: {e}")
-    await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot)
+            print(f"SESSION_ERR_{uid_str}: {e}", flush=True)
+    try:
+        await bot.delete_webhook(drop_pending_updates=True)
+        print("POLLING_STARTING", flush=True)
+        await dp.start_polling(bot, handle_signals=False)
+    except Exception as e:
+        print(f"POLLING_ERR: {e}", flush=True)
 
 if __name__ == "__main__":
     loop = asyncio.get_event_loop()
     loop.run_until_complete(main())
-    
+
