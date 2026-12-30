@@ -194,6 +194,8 @@ async def start_userbot(user_id: int, session_str: str):
     attach_userbot_handlers(client, user_id)
     await client.start()
     active_clients[user_id] = client
+dp.message.filter(F.chat.type == "private")
+dp.callback_query.filter(F.message.chat.type == "private")
 
 @dp.message(CommandStart())
 async def cmd_start(m: types.Message, state: FSMContext):
